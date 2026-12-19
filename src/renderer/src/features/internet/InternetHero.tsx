@@ -268,7 +268,8 @@ export function SpeedGauge({
   loading: boolean;
   size: number;
 }) {
-  const parts = mbpsParts(value);
+  const parts = mbpsParts(value, "gauge");
+  const speed = `${parts.value} ${parts.unit}`;
   const share = formatPlanShare(value, plan);
   const max = plan && plan > 0 ? plan * PLAN_HEADROOM : fallbackMax;
   return (
@@ -279,7 +280,7 @@ export function SpeedGauge({
       mark={plan}
       color={color}
       text={parts.value}
-      unit="Mbps"
+      unit={parts.unit}
       note={
         share && (
           <span className="inline-flex items-center gap-1">
@@ -294,8 +295,8 @@ export function SpeedGauge({
         value === null
           ? `${label}: no speed test yet`
           : share
-            ? `${label}: ${parts.value} Mbps, ${share.text}`
-            : `${label}: ${parts.value} Mbps of ${max} Mbps`
+            ? `${label}: ${speed}, ${share.text}`
+            : `${label}: ${speed} of ${formatMbps(max)}`
       }
     />
   );

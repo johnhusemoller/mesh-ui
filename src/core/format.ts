@@ -23,7 +23,7 @@ export type Parts = { value: string; unit: string };
  * Below 1 Mbps it scales to kbps ("320 kbps", "4.2 kbps"), so a trickle never
  * reads as zero; only a real zero shows "0 Mbps".
  */
-export function mbpsParts(mbps: Num): Parts {
+export function mbpsParts(mbps: Num, style: "compact" | "gauge" = "compact"): Parts {
   if (!isNum(mbps)) return { value: MISSING, unit: "" };
   const kbps = mbps * 1000;
   if (mbps !== 0 && Math.abs(kbps) < 999.5) {
@@ -31,8 +31,11 @@ export function mbpsParts(mbps: Num): Parts {
     return { value: round(kbps, 10), unit: "kbps" };
   }
   // A gigabit and up reads in Gbps ("2.4 Gbps"), as eero's app shows multi-gig links and plans.
-  // A whole gigabit drops its ".0" ("1 Gbps plan"); anything else keeps one decimal below 10 ("2.4 Gbps").
-  if (Math.abs(mbps) >= 999.5) return { value: round(mbps / 1000, 10).replace(/\.0$/, ""), unit: "Gbps" };
+  // Gauges keep two digits ("2.0 Gbps"). A plan or link drops the trailing ".0".
+  if (Math.abs(mbps) >= 999.5) {
+    const value = round(mbps / 1000, 10);
+    return { value: style === "gauge" ? value : value.replace(/\.0$/, ""), unit: "Gbps" };
+  }
   return { value: round(mbps, 10), unit: "Mbps" };
 }
 

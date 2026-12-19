@@ -1373,7 +1373,7 @@ Other chart kinds in the mockups, same rules for colour and labels:
 
 ## Numbers and copy
 
-Speeds come from `formatMbps` / `mbpsParts` in `src/core/format.ts`: kbps below 1 Mbps, Mbps below a gigabit, then Gbps (`2.4 Gbps`; a whole gigabit drops its `.0`, `1 Gbps`), so a multi-gig link or plan never reads `2,401 Mbps`.
+Speeds come from `formatMbps` / `mbpsParts` in `src/core/format.ts`. Use kbps below 1 Mbps, Mbps below a gigabit, then Gbps (`2.4 Gbps`). The Overview and Internet gauges keep one decimal place below 10 Gbps (`2.0 Gbps`, `2.1 Gbps`). Elsewhere a whole gigabit drops its `.0` (`2 Gbps`).
 
 - Shared formatters in `src/core/format.ts` (re-exported to the renderer)
   for Mbps and Gbps (kbps below 1 Mbps, so a trickle never shows as 0), MB, GB and TB, percent, ms, relative time ("2h ago",

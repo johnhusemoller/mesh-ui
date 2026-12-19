@@ -20,12 +20,13 @@ actions.
    - Action row: **Share Wi-Fi**, **Share guest** (only while the guest network is on), **Restart network…** (the ellipsis because it confirms first), both outline buttons with dim icons. Speed tests
      run from Internet and Troubleshooting; profiles pause on Profiles.
    - Right side: two speed gauges, Download and Upload, each a 240 degree arc
-     with the latest result in the middle ("942 Mbps", "918 Mbps") in the
-     download and upload series colours. With a plan the arc runs to 125% of
-     it, a short foreground mark crosses the arc at the plan, and a muted
-     line under "Mbps" reads "78% of plan", or "9% over plan" after a solid
-     flame in the over-plan colour (orange) when the result beats it. A
-     caption under them says where the figures come from: "Last speed test
+     with the latest result in the middle and the arc in its series colour.
+     Each gauge shows and announces its own unit ("2.0 Gbps", "918 Mbps",
+     "320 kbps") on both Overview and Internet. With a plan the arc runs to
+     125% of it, a short foreground mark crosses the arc at the plan, and a
+     muted line under the unit reads "78% of plan", or "9% over plan" after
+     a solid orange flame when the result beats the plan. The caption
+     under the gauges gives the test time, for example "Last speed test
      Nov 14, 9:12 PM · **View history**" (network time; "No speed test yet"
      before the first; View history opens `#/internet/history`, Internet
      scrolled to Speed test history). While no plan is set, a second line
