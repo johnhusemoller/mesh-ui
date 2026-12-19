@@ -1,5 +1,5 @@
 /**
- * Turns VS Code colour themes into Mesh UI themes, the way T3 Code does.
+ * Turns VS Code colour themes into desktop themes, the way T3 Code does.
  * Ported from T3 Code (https://github.com/pingdotgg/t3code,
  * apps/web/src/vscodeThemeImport.ts), MIT License, Copyright (c) 2026 T3 Tools Inc.
  *
@@ -7,13 +7,12 @@
  * `sideBar.background`, ...). The canvas and an accent seed a full palette
  * (`createVividThemeColors`), then each role the theme names directly
  * overrides it, flattened to an opaque colour and checked for contrast.
- * Mesh UI also reads the terminal's ANSI colours for its chart series,
+ * The app also reads the terminal's ANSI colours for its chart series,
  * which T3 Code does not use.
  */
 import { parse, type ParseError } from "jsonc-parser";
 
-import type { ThemeExtension, ThemeFile } from "@shared/types";
-import { trimVsCodeTheme, VSCODE_THEME_COLOR_KEYS } from "@shared/vscode-theme";
+import { trimVsCodeTheme, VSCODE_THEME_COLOR_KEYS, type ThemeExtension, type ThemeFile } from "@shared/vscode-theme";
 
 import {
   colorToHex,
@@ -394,8 +393,8 @@ export function buildThemeCollection(
 }
 
 /**
- * Mesh UI and T3 Code theme files: `{ version: 1, id?, name, appearance,
- * colors, variants?, collection? }`. Mesh UI adds `series` (chart hues per
+ * Desktop and T3 Code theme files: `{ version: 1, id?, name, appearance,
+ * colors, variants?, collection? }`. The app adds `series` (chart hues per
  * appearance), which T3 Code ignores. A collection exports as a JSON array
  * of theme files.
  */
@@ -460,7 +459,7 @@ function parseSeries(value: unknown): ThemeDefinition["series"] | undefined {
   return out.light || out.dark ? out : undefined;
 }
 
-/** A Mesh UI or T3 Code theme file. Missing roles are derived from the canvas and accent. */
+/** A desktop or T3 Code theme file. Missing roles are derived from the canvas and accent. */
 export function parseThemeFile(value: unknown): ThemeDefinition {
   if (!isRecord(value)) throw new Error("Theme files must contain a JSON object.");
   if (value.version !== THEME_FILE_VERSION) throw new Error("This theme file uses an unsupported version.");
@@ -503,7 +502,7 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
 }
 
 /**
- * Parses pasted or dropped text: a VS Code theme, a Mesh UI / T3 Code theme
+ * Parses pasted or dropped text: a VS Code theme, a desktop / T3 Code theme
  * file, or an array of theme files (an exported collection).
  */
 export function parseThemeTexts(source: string, fileName?: string): ReadonlyArray<ThemeDefinition> {
@@ -535,7 +534,7 @@ function sharedPrefix(labels: ReadonlyArray<string>): string {
 }
 
 /**
- * Parses picked files into themes, paired and grouped. Mesh UI exports
+ * Parses picked files into themes, paired and grouped. Desktop exports
  * (one theme or a collection's array) keep their ids, so adding one back
  * updates the theme it came from. Throws with every file's problem.
  */
@@ -558,7 +557,7 @@ export function themesFromFiles(files: ReadonlyArray<{ name: string; text: strin
 }
 
 /**
- * An extension's themes as Mesh UI themes: paired into light and dark, one
+ * An extension's themes as desktop themes: paired into light and dark, one
  * collection per extension, ids prefixed with the extension so two
  * extensions never replace each other's themes (and reinstalling updates).
  */
@@ -571,7 +570,7 @@ export function themesFromExtension(extension: ThemeExtension, files: ReadonlyAr
       return []; // A theme with no editor background cannot become a palette.
     }
   });
-  if (parsed.length === 0) throw new Error(`${extension.name} has no themes Mesh UI can use.`);
+  if (parsed.length === 0) throw new Error(`${extension.name} has no themes the app can use.`);
   const prefix = themeIdFromName(extension.id);
   return buildThemeCollection(parsed, { id: `open-vsx:${extension.id.toLowerCase()}`, label: extension.name.slice(0, 48) }).map(
     (theme) => ({ ...theme, id: themeIdFromName(`${prefix}-${theme.id}`) }),

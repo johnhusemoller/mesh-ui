@@ -18,6 +18,7 @@ directories:
 # and come from production dependencies.
 files:
   - out/**
+  - src/renderer/src/lib/builtInThemes/*.LICENSE.txt
   - package.json
   - "!**/*.map"
 asar: true

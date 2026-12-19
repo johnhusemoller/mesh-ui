@@ -54,37 +54,9 @@ export type TitlebarColors = {
   symbolColor: string;
 };
 
-/** Open VSX sort orders for theme search. */
-export const THEME_SEARCH_SORTS = ["downloadCount", "rating", "timestamp", "relevance"] as const;
-export type ThemeSearchSort = (typeof THEME_SEARCH_SORTS)[number];
-
-/** A theme extension on Open VSX that Mesh UI can install (permissive licence, has colour themes). */
-export type ThemeExtension = {
-  /** `namespace.name`, e.g. `jdinhlife.gruvbox`. */
-  id: string;
-  name: string;
-  publisher: string;
-  description: string;
-  version: string;
-  license: string;
-  downloadCount: number;
-  themeCount: number;
-  /** The extension's icon as a `data:` URL (search results only; main fetches it, so the renderer stays offline). */
-  icon?: string;
-};
-
-/** One colour theme from an extension, trimmed to the colours Mesh UI reads. */
-export type ThemeFile = {
-  /** The extension's label for it ("Gruvbox Dark Hard"). */
-  label: string;
-  appearance: "light" | "dark" | null;
-  theme: Record<string, unknown>;
-};
-
-export type ThemeSearchResult = { ok: true; extensions: ThemeExtension[] } | { ok: false; message: string };
-export type ThemeDownloadResult =
-  | { ok: true; extension: ThemeExtension; themes: ThemeFile[] }
-  | { ok: false; message: string };
+import type { ThemeDownloadResult, ThemeSearchResult, ThemeSearchSort } from "./vscode-theme";
+export { THEME_SEARCH_SORTS } from "./vscode-theme";
+export type { ThemeDownloadResult, ThemeExtension, ThemeFile, ThemeSearchResult, ThemeSearchSort } from "./vscode-theme";
 
 /** Where the eero session is kept: the OS keychain, or memory for this launch. */
 export type SessionStorage = SessionStorageKind;

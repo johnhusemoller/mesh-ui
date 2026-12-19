@@ -8,6 +8,7 @@
  * night). Picking a theme by its name sets both.
  */
 import { useSyncExternalStore } from "react";
+import { themeHost, themeNamespace } from "./themeHost";
 
 import {
   DEFAULT_THEME,
@@ -32,7 +33,7 @@ import {
 
 export type { AppearanceMode, ThemeSettings };
 
-const STORAGE_KEY = "mesh-ui:theme:v1";
+const STORAGE_KEY = themeNamespace + ":theme:v1";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
@@ -95,7 +96,7 @@ function paint(colors: ThemeColors, series: SeriesPalette, appearance: ThemeAppe
   void root.offsetHeight;
   root.classList.remove("no-transitions");
 
-  window.mesh?.setTitlebarColors({
+  themeHost()?.setTitlebarColors({
     color: toHex(colors.chrome),
     symbolColor: toHex(colors.toolbarForeground),
   });

@@ -156,7 +156,8 @@ of which must hold on macOS, Windows, and Linux:
   by `lib/vscodeTheme.ts` (a port of T3's `vscodeThemeImport.ts`; keep them in
   step), the list in `lib/themeLibrary.ts`, applied by `lib/themes.ts` as
   `--theme-*` CSS variables. To add a built-in, add a `ThemeDefinition` to
-  `PALETTE_THEMES`; other looks (Gruvbox, ...) are VS Code themes users add.
+  `PALETTE_THEMES` or copy an exported JSON file to `lib/builtInThemes/`.
+  Keep the shared theme files in sync with Cam UI using `docs/themes.md`.
 - Reuse the primitives in `components/ui/`. When you need a new one, port it
   from T3 Code's `apps/web/src/components/ui/` and trim what we do not use.
 - Dense UI: 14px base, `text-xs` and `text-2xs` for metadata, 8px control radius.

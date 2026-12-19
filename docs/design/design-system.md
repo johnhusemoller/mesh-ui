@@ -91,11 +91,10 @@ variables on `<html>`.
 | Ocean | |
 | Ember | |
 | Iris | |
+| Gruvbox | Hard, Medium and Soft in light and dark, bundled from the MIT-licensed VS Code palettes |
 
-Other looks, Gruvbox included, are VS Code themes the user adds (Open VSX
-or a file). Gruvbox is no longer built in; the import's tests use its files
-(`test/fixtures/vscode-themes/gruvbox/`, MIT) because their result is known
-to match T3 Code's Gruvbox role for role.
+The picker, editor, registry client and bundled themes are shared with Cam UI.
+See [Sharing desktop themes](../themes.md) for the sync procedure.
 
 **Surfaces, as T3 Code paints them.** The roles map to tokens as in T3
 Code's `index.css`: `canvas` is `bg-background`, `chrome` is the body,

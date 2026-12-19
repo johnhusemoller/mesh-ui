@@ -27,6 +27,7 @@
     "test:keychainless": "pnpm build && node scripts/dist-smoke.mjs --keychainless",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "mesh-ui": "node scripts/mesh-ui-dev.mjs",
+    "themes:sync": "node scripts/sync-themes.mjs",
     "ui:shot": "node scripts/ui-shot.mjs",
     "icons": "node scripts/render-icons.mjs"
   },

@@ -8,7 +8,8 @@
 import { Package, Palette, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { ThemeExtension, ThemeSearchSort } from "@shared/types";
+import type { ThemeExtension, ThemeSearchSort } from "@shared/vscode-theme";
+import { themeHost } from "~/lib/themeHost";
 
 import { formatCount } from "../../../../core/format";
 import { Button } from "~/components/ui/button";
@@ -35,7 +36,7 @@ export function ThemeSearch({ onInstalled }: { onInstalled: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [installing, setInstalling] = useState<string | null>(null);
   const latest = useRef(0);
-  const available = typeof window.mesh?.searchThemes === "function";
+  const available = typeof themeHost()?.searchThemes === "function";
 
   useEffect(() => {
     if (!available) return;
@@ -43,13 +44,14 @@ export function ThemeSearch({ onInstalled }: { onInstalled: () => void }) {
     setLoading(true);
     const timer = setTimeout(
       async () => {
-        const res = await window.mesh.searchThemes(query, sort);
+        const res = await themeHost().searchThemes(query, sort);
         if (request !== latest.current) return; // A newer search is on its way.
         setLoading(false);
         if (res.ok) {
           setResults(res.extensions);
           setError(null);
         } else {
+          setResults([]);
           setError(res.message);
         }
       },
@@ -62,7 +64,7 @@ export function ThemeSearch({ onInstalled }: { onInstalled: () => void }) {
     setInstalling(extension.id);
     setError(null);
     try {
-      const res = await window.mesh.downloadThemes(extension.id);
+      const res = await themeHost().downloadThemes(extension.id);
       if (!res.ok) throw new Error(res.message);
       const installed = installThemes(themesFromExtension(res.extension, res.themes));
       pickThemeEverywhere(...installed);

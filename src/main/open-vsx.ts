@@ -28,7 +28,7 @@ import {
   type ThemeFile,
   type ThemeSearchResult,
   type ThemeSearchSort,
-} from "../shared/types";
+} from "../shared/vscode-theme";
 import { trimVsCodeTheme } from "../shared/vscode-theme";
 import { openZip, type ZipReader } from "./zip";
 
@@ -241,7 +241,7 @@ export function createOpenVsx(fetchImpl: FetchLike) {
       }
       // Details are fetched again here: nothing from the renderer is trusted but the id.
       const d = await detail(extensionId, signal);
-      if (!d) return { ok: false, message: "That extension's license does not allow Mesh UI to use it." };
+      if (!d) return { ok: false, message: "That extension's license does not permit installation." };
       const checksum = (await get(d.sha256Url, 1024, signal)).toString("utf8").trim().slice(0, 64).toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(checksum)) throw new Error("Open VSX returned no checksum for the package.");
       const vsix = await get(d.vsixUrl, MAX_VSIX_BYTES, signal);
