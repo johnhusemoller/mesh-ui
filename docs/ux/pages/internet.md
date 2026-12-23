@@ -71,7 +71,7 @@ Topbar: title "Internet", nothing after it (freshness is in the Refresh tooltip)
 4. **Data usage** section. Description under the title: the monthly pace,
    the last 7 days' daily average times 30 ("On pace for 14.0 TB a month"),
    for anyone watching an ISP data cap; `-` until it loads. Range dropdown (`Select`, tool size):
-   "Last 24 hours" or "Last 7 days". Two cards side by side:
+   "Last 24 hours" or "Last 7 days", plus "Last 90 days" when `network.features` says `historicalUsage` (eero Plus; a network without it keeps the two). On 90 days the Per hour card is not shown: Per day takes the whole row with 90 columns (the chart labels only its first, middle and last day), and By device and By profile follow the range. Two cards side by side:
    - **Per hour** (wide): title with the window and total under it ("24
      hours, 463 GB"), like Per day's, and the legend with totals (Download
      351 GB, Upload 61 GB) on the right, the hourly area chart filling the space so it ends

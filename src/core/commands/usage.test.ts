@@ -7,7 +7,7 @@ import { createEeroBackend } from "../eero/backend";
 import { createEngine } from "../engine";
 import { BackendError } from "../errors";
 import type * as M from "../model";
-import { finishSeries, hourlyAverages, monthStart, quietHours, USAGE_MAX_DAYS, usageWindow, windowAverage } from "./usage";
+import { chunkWindows, finishSeries, hourlyAverages, monthStart, quietHours, USAGE_CHUNK_DAYS, USAGE_MAX_DAYS, USAGE_QUARTER_DAYS, usageWindow, windowAverage } from "./usage";
 
 // Thursday Nov 12 2026, 2:41 PM in Los Angeles, as in the mockups.
 const NOW = Date.parse("2026-11-12T22:41:00Z");
@@ -593,5 +593,142 @@ describe("usage.quiet_hours on the demo backend", () => {
     const reqs = usageRequests(fake);
     expect(reqs).toHaveLength(1);
     expect(new URLSearchParams(reqs[0]?.query).get("cadence")).toBe("hourly");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The last 90 days (range "quarter"): eero Plus only
+
+describe("quarter window and chunks", () => {
+  it("covers the last 90 local days, per day", () => {
+    const w = usageWindow("quarter", undefined, NOW, TZ);
+    expect(w).toEqual({ from: dayStart(NOW - (USAGE_QUARTER_DAYS - 1) * DAY, TZ), to: NOW, cadence: "daily" });
+  });
+
+  it("keeps a window of a month or less in one piece", () => {
+    const w = usageWindow("month", undefined, NOW, TZ);
+    expect(chunkWindows(w.from, w.to, TZ)).toEqual([{ from: w.from, to: w.to }]);
+    const week = usageWindow("week", undefined, NOW, TZ);
+    expect(chunkWindows(week.from, week.to, TZ)).toHaveLength(1);
+  });
+
+  it("splits 90 days into contiguous pieces of at most 30 days, each ending at a local midnight", () => {
+    const w = usageWindow("quarter", undefined, NOW, TZ);
+    const parts = chunkWindows(w.from, w.to, TZ);
+    expect(parts.length).toBe(3);
+    expect(parts[0]?.from).toBe(w.from);
+    expect(parts.at(-1)?.to).toBe(w.to);
+    for (const [i, p] of parts.entries()) {
+      // A DST change may add an hour.
+      expect(p.to - p.from).toBeLessThanOrEqual(USAGE_CHUNK_DAYS * DAY + HOUR);
+      if (i > 0) expect(p.from).toBe(parts[i - 1]?.to);
+      if (i < parts.length - 1) expect(p.to).toBe(dayStart(p.to, TZ));
+    }
+  });
+});
+
+describe("usage.get and usage.breakdown quarter (demo)", () => {
+  const LAKE = "5130264";
+
+  it("returns up to 90 daily points on a network with eero Plus", async () => {
+    const { engine } = demoEngine();
+    const s = await ok(engine.execute<M.UsageSeries>("usage.get", { range: "quarter" }));
+    expect(s.range).toBe("quarter");
+    expect(s.cadence).toBe("daily");
+    expect(s.points.length).toBeGreaterThanOrEqual(89);
+    expect(s.points.length).toBeLessThanOrEqual(90);
+    expect(s.total.down).toBe(s.points.reduce((n, p) => n + p.down, 0));
+    const week = await ok(engine.execute<M.UsageSeries>("usage.get", { range: "week" }));
+    // The last 7 days of the 90 are the week.
+    expect(s.points.slice(-week.points.length).map((p) => p.at)).toEqual(week.points.map((p) => p.at));
+  });
+
+  it("refuses quarter without eero Plus, naming the reason", async () => {
+    const { engine } = demoEngine();
+    for (const id of ["usage.get", "usage.breakdown"]) {
+      const r = await engine.execute(id, { range: "quarter", networkId: LAKE });
+      expect(r).toMatchObject({ ok: false, error: { code: "bad_params" } });
+      expect(JSON.stringify(r)).toContain("eero Plus");
+    }
+    // The other ranges still work there.
+    expect(await engine.execute("usage.get", { range: "month", networkId: LAKE })).toMatchObject({ ok: true });
+  });
+
+  it("refuses hourly buckets over 90 days", async () => {
+    const { engine } = demoEngine();
+    expect(await engine.execute("usage.get", { range: "quarter", cadence: "hourly" })).toMatchObject({ ok: false, error: { code: "bad_params" } });
+  });
+
+  it("breaks 90 days down by device, rows summing to at most the total and more than the week", async () => {
+    const { engine } = demoEngine();
+    const quarter = await ok(engine.execute<M.UsageBreakdown>("usage.breakdown", { range: "quarter", by: "device" }));
+    expect(quarter.range).toBe("quarter");
+    expect(quarter.rows.length).toBeGreaterThan(0);
+    expect(sumOf(quarter.rows)).toBeLessThanOrEqual(bytes(quarter.total) + 1);
+    const week = await ok(engine.execute<M.UsageBreakdown>("usage.breakdown", { range: "week", by: "device" }));
+    expect(bytes(quarter.total)).toBeGreaterThan(bytes(week.total));
+  });
+});
+
+describe("usage quarter on the fake eero server", () => {
+  const plus = (fake: FakeEero, on = true) => {
+    const net = fake.state.networks.get(FAKE_NET);
+    if (net) net.plus = on;
+  };
+  const spans = (fake: FakeEero, path: string) =>
+    usageRequests(fake)
+      .filter((e) => e.path === path)
+      .map((e) => new URLSearchParams(e.query))
+      .filter((q) => q.get("cadence") === "daily")
+      .map((q) => ({ from: Date.parse(q.get("start") ?? ""), to: Date.parse(q.get("end") ?? "") }));
+
+  it("asks in pieces eero answers, never a 400, and stitches 90 daily points", async () => {
+    const { fake, engine } = fakeEngine();
+    plus(fake);
+    const s = await ok(engine.execute<M.UsageSeries>("usage.get", { range: "quarter" }));
+    const pieces = spans(fake, `/2.2/networks/${FAKE_NET}/data_usage`);
+    expect(pieces.length).toBe(3);
+    for (const [i, p] of pieces.entries()) {
+      expect(p.to - p.from).toBeLessThanOrEqual(31 * DAY);
+      if (i > 0) expect(p.from).toBe(pieces[i - 1]?.to);
+    }
+    expect(usageRequests(fake).every((e) => e.status === 200)).toBe(true);
+    expect(s.points).toHaveLength(USAGE_QUARTER_DAYS);
+    expect(new Set(s.points.map((p) => p.at)).size).toBe(s.points.length);
+    expect(s.points.every((p) => p.down > 0)).toBe(true);
+    expect(s.total.down).toBe(s.points.reduce((n, p) => n + p.down, 0));
+  });
+
+  it("refuses quarter on a free network before asking eero for usage", async () => {
+    const { fake, engine } = fakeEngine();
+    const r = await engine.execute("usage.get", { range: "quarter" });
+    expect(r).toMatchObject({ ok: false, error: { code: "bad_params" } });
+    expect(usageRequests(fake)).toHaveLength(0);
+    expect(fake.log.some((e) => e.path.includes("/entitlements/"))).toBe(true);
+  });
+
+  it("the free fake keeps 7 days; with eero Plus the same month window has all of its days", async () => {
+    const free = fakeEngine();
+    const month = await ok(free.engine.execute<M.UsageSeries>("usage.get", { range: "month" }));
+    // Nov 1 to Nov 12 is 12 days, but a free account keeps 7 (8 with today).
+    expect(month.points.length).toBeLessThanOrEqual(8);
+    const paid = fakeEngine();
+    plus(paid.fake);
+    const full = await ok(paid.engine.execute<M.UsageSeries>("usage.get", { range: "month" }));
+    expect(full.points.length).toBe(12);
+  });
+
+  it("adds a breakdown up across pieces: the same device total as the network chart", async () => {
+    const { fake, engine } = fakeEngine();
+    plus(fake);
+    const b = await ok(engine.execute<M.UsageBreakdown>("usage.breakdown", { range: "quarter", by: "device" }));
+    const pieces = usageRequests(fake).filter((e) => e.path === `/2.2/networks/${FAKE_NET}/data_usage/breakdown`);
+    expect(pieces.length).toBe(3);
+    expect(usageRequests(fake).every((e) => e.status === 200)).toBe(true);
+    expect(b.rows.length).toBeGreaterThan(0);
+    expect(new Set(b.rows.map((r) => r.id)).size).toBe(b.rows.length);
+    const series = await ok(engine.execute<M.UsageSeries>("usage.get", { range: "quarter" }));
+    // Whole local days against whole UTC hours: the two agree to within a day or two of traffic.
+    expect(Math.abs(bytes(b.total) - bytes(series.total)) / bytes(series.total)).toBeLessThan(0.05);
   });
 });

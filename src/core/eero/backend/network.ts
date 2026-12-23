@@ -10,8 +10,8 @@
 
 import { BackendError } from "../../errors";
 import type * as M from "../../model";
-import { mapHealth, mapNetwork, mapNetworkSummary, mapPermissions, roleFor, unknownNetworkSummary } from "../map/network";
-import { asList, type RawAccount, type RawAccountNetworkRef, type RawNetwork, type RawPermissions } from "../raw";
+import { mapFeatures, mapHealth, mapNetwork, mapNetworkSummary, mapPermissions, roleFor, unknownNetworkSummary } from "../map/network";
+import { asList, type RawAccount, type RawAccountNetworkRef, type RawNetwork, type RawFeatures, type RawPermissions } from "../raw";
 import { idFromUrl, Links, networkPath } from "../urls";
 import type { EeroArea, EeroContext } from "./index";
 
@@ -100,6 +100,16 @@ export const network: EeroArea<"network"> = (ctx) => {
       const perms = await fetchPermissions(ctx, id);
       if (!perms) throw new BackendError("eero_error", "eero did not send permissions for this network.");
       return mapPermissions(perms);
+    },
+
+    async features(id) {
+      try {
+        return mapFeatures(await ctx.client.request<RawFeatures | null>({ method: "GET", path: `/2.2/entitlements/networks/${encodeURIComponent(id)}/features` }));
+      } catch (err) {
+        // A network or role with no entitlements answers 404 or 403: nothing is unlocked.
+        if (err instanceof BackendError && err.code === "eero_error" && (err.detail?.status === 404 || err.detail?.status === 403)) return { plan: null, historicalUsage: false };
+        throw err;
+      }
     },
 
     async restart(id) {

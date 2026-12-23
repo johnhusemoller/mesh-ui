@@ -53,6 +53,7 @@ function setup(opts: { signedIn?: boolean; specs?: AnyCommand[]; now?: () => num
       health: async () => {
         throw new Error("unused");
       },
+      features: async () => ({ plan: null, historicalUsage: false }),
       permissions: async () => {
         throw new Error("unused");
       },

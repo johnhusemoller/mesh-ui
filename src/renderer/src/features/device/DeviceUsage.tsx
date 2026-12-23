@@ -17,7 +17,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/c
 import { seriesColors } from "~/lib/chartColors";
 import { cn } from "~/lib/utils";
 import { bytesParts, formatBytes, formatPercent, networkClock } from "../../../../core/format";
-import type { UsageRange, UsageSeries } from "../../../../core/model";
+import type { NetworkFeatures, UsageRange, UsageSeries } from "../../../../core/model";
 
 import type { DeviceView } from "./DevicePage";
 
@@ -26,18 +26,25 @@ const RANGES = [
   { value: "week", label: "Last 7 days" },
   { value: "month", label: "This month" },
 ] as const;
+/** Only with eero Plus (`network.features` historicalUsage). */
+const QUARTER = { value: "quarter", label: "Last 90 days" } as const;
 
 /** The range in the description and the chart's label. */
 const RANGE_TEXT: Record<UsageRange, { lead: string; aria: string }> = {
   day: { lead: "24 hours", aria: "per hour, last 24 hours" },
   week: { lead: "7 days", aria: "per day, last 7 days" },
   month: { lead: "This month", aria: "per day, this month" },
+  quarter: { lead: "90 days", aria: "per day, last 90 days" },
 };
 
 const HOUR_MS = 3_600_000;
 
 export function DeviceUsage({ view, id }: { view: DeviceView; id: string }) {
-  const [range, setRange] = useState<UsageRange>("day");
+  const [picked, setRange] = useState<UsageRange>("day");
+  const features = useQuery<NetworkFeatures>("network.features", undefined);
+  const ranges = features.data?.historicalUsage ? [...RANGES, QUARTER] : RANGES;
+  // After a switch to a network without eero Plus, fall back to a range it can read.
+  const range: UsageRange = picked === "quarter" && features.data && !features.data.historicalUsage ? "month" : picked;
   const usage = useQuery<UsageSeries>("usage.get", { scope: "device", id, range }, { poll: true });
 
   const day = range === "day";
@@ -45,7 +52,8 @@ export function DeviceUsage({ view, id }: { view: DeviceView; id: string }) {
   const points = s?.points ?? [];
   const total = s ? s.total.down + s.total.up : 0;
   const hasData = total > 0;
-  const month = range === "month";
+  // Month and the 90 days are both per day, labelled by date.
+  const month = range === "month" || range === "quarter";
   const { hour, weekday, longWeekday, longDate, day: dayLabel } = networkClock(view.network?.timezone);
 
   // Month axis labels carry the date ("Sat Nov 8"); a weekday alone repeats across weeks.
@@ -75,12 +83,12 @@ export function DeviceUsage({ view, id }: { view: DeviceView; id: string }) {
       className="gap-[15px]"
       tools={
         // A dropdown, not a Segmented toggle (design-system.md, Dropdowns, not pill toggles).
-        <Select items={RANGES} value={range} onValueChange={(v) => v && setRange(v)}>
+        <Select items={ranges} value={range} onValueChange={(v) => v && setRange(v)}>
           <SelectTrigger size="tool" aria-label="Range">
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
-            {RANGES.map((r) => (
+            {ranges.map((r) => (
               <SelectItem key={r.value} value={r.value}>
                 {r.label}
               </SelectItem>

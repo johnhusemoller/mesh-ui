@@ -649,6 +649,7 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
         };
       },
       permissions: async (id) => clone(net(id).permissions),
+      features: async (id) => clone(net(id).features),
       restart: async (id) => {
         const data = net(id);
         const key = `net:${id}`;

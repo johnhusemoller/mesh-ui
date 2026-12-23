@@ -172,6 +172,17 @@ export const commands: AnyCommand[] = [
   }),
 
   defineCommand({
+    id: "network.features",
+    label: "Subscription features",
+    description: "What the network's eero subscription unlocks that Mesh UI uses: the plan name and whether usage history for the last 90 days is available (`historicalUsage`). Without eero Plus the plan is null and usage stays at the current calendar month.",
+    icon: "badge-check",
+    params: empty,
+    effect: "query",
+    topic: "permissions",
+    run: (ctx): Promise<M.NetworkFeatures> => ctx.backend.network.features(ctx.net),
+  }),
+
+  defineCommand({
     id: "network.restart",
     label: "Restart network",
     description: `Restarts every eero on the network. Every device loses internet for ${RESTART_ESTIMATE.network}. Answers once eero accepts it, not when the eeros are back; returns the eeros that restart.`,

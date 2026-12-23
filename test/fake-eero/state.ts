@@ -72,6 +72,8 @@ export type FakeNetwork = {
   id: string;
   network: RawNetwork;
   permissions: RawPermissions;
+  /** eero Plus: usage keeps 90 days (a free account, 7) and the entitlements answer unlocks `historical_data_usage`. Tests set it. */
+  plus: boolean;
   eeros: RawEero[];
   devices: RawDevice[];
   profiles: RawProfile[];
@@ -524,6 +526,7 @@ function buildNetwork(seed: { id: string; name: string; role: string; status: st
   return {
     id: seed.id,
     network,
+    plus: false,
     permissions: {
       role: seed.role,
       // The real shape (M5.1-fix capture): `network` and `eeros` areas plus

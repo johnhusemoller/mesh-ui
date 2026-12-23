@@ -95,6 +95,8 @@ export interface NetworkBackend {
   /** `issues` are derived in core, so backends leave them out. */
   health(net: M.Id): Promise<Omit<M.NetworkHealth, "issues">>;
   permissions(net: M.Id): Promise<M.Permissions>;
+  /** What the subscription unlocks (`GET /2.2/entitlements/networks/{id}/features`). Answers "no features" when eero has none for the network. */
+  features(net: M.Id): Promise<M.NetworkFeatures>;
   /** Reboots every eero (`POST {net}/reboot`). Answers once eero accepts it, not when the mesh is back. */
   restart(net: M.Id): Promise<void>;
   /** Deletes the network (`DELETE {net}`). Owner only; cannot be undone. */

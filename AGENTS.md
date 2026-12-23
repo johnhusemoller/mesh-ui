@@ -27,6 +27,12 @@ accounts get (the current calendar month: the eero app's Month view, and the
 API answers for it on a free account, checked 2026-11-19).
 `notes/app-screens.md` marks these `[Plus]`.
 
+**Fork exception (johnhusemoller/mesh-ui):** usage history for the last 90
+days is built here, shown only when `network.features` reports
+`historicalUsage` (eero's own `historical_data_usage` capability). Without
+it nothing changes. This is proposed upstream in pkkid/mesh-ui#394; until
+the maintainer agrees it stays in this fork.
+
 ## Stack
 
 - Electron, built with electron-vite (`electron.vite.config.ts`).

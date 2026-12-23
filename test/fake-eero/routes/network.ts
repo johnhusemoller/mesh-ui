@@ -131,6 +131,19 @@ export const routes: Route[] = [
       return ok(null);
     },
   },
+  {
+    // Real shape (capture 2026-12-23, key paths, types and booleans only). Without Plus, `entitlements` is empty and `historical_data_usage` is not capable.
+    method: "GET",
+    path: "/entitlements/networks/:net/features",
+    handle: ({ params, network }) => {
+      const net = network(params.net ?? "");
+      const feature = (capable: boolean) => ({ actions: {}, config: {}, capability: { capable, requirements: { network_not_bridged: true, has_usage_viewing_enabled: capable } } });
+      return ok({
+        entitlements: net.plus ? [{ id: "ent-1", display_name: "eero+", state: "Trialing", source: "STRIPE", product: { type: "Premium" } }] : [],
+        features: { historical_data_usage: feature(net.plus), channel_utilization: feature(net.plus) },
+      });
+    },
+  },
   { method: "GET", path: "/networks/:net/permissions", handle: ({ params, network }) => ok(network(params.net ?? "").permissions) },
   {
     method: "POST",

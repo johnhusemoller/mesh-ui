@@ -6,7 +6,7 @@
  */
 
 import type * as M from "../../model";
-import type { RawAccount, RawEero, RawNetwork, RawPermissions, RawSpeedTest, RawSpeedValue } from "../raw";
+import type { RawAccount, RawEero, RawFeatures, RawNetwork, RawPermissions, RawSpeedTest, RawSpeedValue } from "../raw";
 import { idFromUrl } from "../urls";
 
 /** Fields read here that raw.ts does not list yet (shapes partly unverified). */
@@ -193,6 +193,12 @@ export function mapHealth(raw: RawNetwork): Omit<M.NetworkHealth, "issues"> {
     }),
     messages: mapMessages(raw.messages),
   };
+}
+
+/** The subscription's name and the features Mesh UI reads, from eero's entitlements answer. */
+export function mapFeatures(raw: RawFeatures | null | undefined): M.NetworkFeatures {
+  const plan = (raw?.entitlements ?? []).find((e) => typeof e.display_name === "string" && e.display_name.length > 0)?.display_name ?? null;
+  return { plan, historicalUsage: raw?.features?.historical_data_usage?.capability?.capable === true };
 }
 
 export function mapPermissions(raw: RawPermissions, fallbackRole: M.Role | null = null): M.Permissions {

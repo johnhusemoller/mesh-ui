@@ -42,8 +42,21 @@ export const INVERSE_PORT_ACTION: Readonly<Record<PortAction, PortAction | null>
   RESTART_POWER: null,
 };
 /** day: the last 24 hours; week: the last 7 days; month: this calendar month so far (from the 1st, network time). */
-export type UsageRange = "day" | "week" | "month";
+export type UsageRange = "day" | "week" | "month" | "quarter";
 export type UsageCadence = "hourly" | "daily";
+
+/**
+ * What eero says this network's subscription unlocks, from
+ * `GET /2.2/entitlements/networks/{id}/features`. Only the features Mesh UI
+ * reads are here. `historicalUsage` is `features.historical_data_usage.capability.capable`:
+ * when true, usage can be read for the last 90 days (range "quarter"), not
+ * only the current calendar month.
+ */
+export type NetworkFeatures = {
+  /** The subscription's display name ("eero+"), null with none. */
+  plan: string | null;
+  historicalUsage: boolean;
+};
 
 // ---------------------------------------------------------------------------
 // Session and account

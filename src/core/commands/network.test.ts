@@ -3,7 +3,7 @@ import { createFakeEero, type FakeEero } from "../../../test/fake-eero/server";
 import type { AuthState, Backend, SecretStore } from "../backend";
 import { createDemoBackend } from "../demo";
 import { createEeroBackend } from "../eero/backend";
-import { isPrivateIpv4, mapHealth, mapMessages, mapPermissions, mapRole, mapStatus, networkStatus, portSpeedMbps, toIso } from "../eero/map/network";
+import { isPrivateIpv4, mapFeatures, mapHealth, mapMessages, mapPermissions, mapRole, mapStatus, networkStatus, portSpeedMbps, toIso } from "../eero/map/network";
 import { createEngine, memorySettings } from "../engine";
 import type * as M from "../model";
 import type { SettingsStore } from "../spec";
@@ -490,5 +490,40 @@ describe("network.nickname.set (M6.9)", () => {
     } finally {
       await fake.close();
     }
+  });
+});
+
+describe("network.features", () => {
+  it("reports the plan and whether 90 days of usage is available, per network (demo)", async () => {
+    const backend = createDemoBackend({ clock: () => Date.parse("2026-11-12T22:41:00Z") });
+    const engine = createEngine({ backend, clock: () => Date.parse("2026-11-12T22:41:00Z") });
+    expect(await engine.execute("network.features", { networkId: "4821907" })).toMatchObject({ ok: true, result: { plan: "eero+", historicalUsage: true } });
+    expect(await engine.execute("network.features", { networkId: "5130264" })).toMatchObject({ ok: true, result: { plan: null, historicalUsage: false } });
+  });
+});
+
+describe("mapFeatures", () => {
+  it("reads the plan name and historical_data_usage.capability.capable", () => {
+    const raw = { entitlements: [{ display_name: "eero+", state: "Trialing" }], features: { historical_data_usage: { capability: { capable: true } }, ad_blocking: { capability: { capable: true } } } };
+    expect(mapFeatures(raw)).toEqual({ plan: "eero+", historicalUsage: true });
+  });
+  it("is not unlocked when the feature is missing, not capable, or eero sent nothing", () => {
+    expect(mapFeatures({ entitlements: [], features: { historical_data_usage: { capability: { capable: false } } } })).toEqual({ plan: null, historicalUsage: false });
+    expect(mapFeatures({ features: {} })).toEqual({ plan: null, historicalUsage: false });
+    expect(mapFeatures({ features: { historical_data_usage: { capability: { capable: "yes" as unknown as boolean } } } }).historicalUsage).toBe(false);
+    expect(mapFeatures(null)).toEqual({ plan: null, historicalUsage: false });
+  });
+});
+
+describe("network.features on the fake eero server", () => {
+  it("reads entitlements: unlocked with eero Plus, not without; an unknown network is nothing unlocked", async () => {
+    const fake = createFakeEero({ now: () => Date.parse("2026-11-12T18:20:00Z") });
+    let token: string | null = fake.signIn();
+    const secrets: SecretStore = { load: async () => token, save: async (v) => ((token = v), "keychain"), clear: async () => void (token = null), storage: async () => "keychain" };
+    const live = createEeroBackend({ secrets, origin: fake.origin, fetch: fake.fetch });
+    expect(await live.network.features("100001")).toEqual({ plan: null, historicalUsage: false });
+    const net = fake.state.networks.get("100001");
+    if (net) net.plus = true;
+    expect(await live.network.features("100001")).toEqual({ plan: "eero+", historicalUsage: true });
   });
 });

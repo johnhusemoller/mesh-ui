@@ -21,15 +21,17 @@ import { entityColors, seriesColors } from "~/lib/chartColors";
 import { deviceIcon } from "~/lib/deviceIcons";
 import { cn } from "~/lib/utils";
 import { bytesParts, formatBytes, formatPercent, networkClock } from "../../../../core/format";
-import type { DeviceList, Network, ProfileList, UsageBreakdown, UsageRange, UsageSeries } from "../../../../core/model";
+import type { DeviceList, Network, NetworkFeatures, ProfileList, UsageBreakdown, UsageRange, UsageSeries } from "../../../../core/model";
 
 const RANGES = [
   { value: "day", label: "Last 24 hours" },
   { value: "week", label: "Last 7 days" },
 ] as const;
+/** Only with eero Plus (`network.features` historicalUsage). */
+const QUARTER = { value: "quarter", label: "Last 90 days" } as const;
 
 /** The window in subtitles, bare ("24 hours", not "Last 24 hours"). */
-const WINDOW: Record<UsageRange, string> = { day: "24 hours", week: "7 days", month: "this month" };
+const WINDOW: Record<UsageRange, string> = { day: "24 hours", week: "7 days", month: "this month", quarter: "90 days" };
 
 const TOP = 5;
 const HOUR = 3_600_000;
@@ -38,6 +40,11 @@ export function InternetUsage() {
   const [range, setRange] = useState<UsageRange>("day");
   const network = useQuery<Network>("network.get", undefined, { poll: true });
   const bridged = network.data?.connectionMode === "bridged";
+  // The 90-day range is an eero Plus feature; without it the dropdown stays as it was.
+  const features = useQuery<NetworkFeatures>("network.features", undefined);
+  const ranges = features.data?.historicalUsage ? [...RANGES, QUARTER] : RANGES;
+  // A network switch to one without eero Plus must not leave the page on a range it cannot read.
+  const active: UsageRange = range === "quarter" && features.data && !features.data.historicalUsage ? "week" : range;
   // "On pace for 13.9 TB a month": the last 7 days' daily average times 30, for anyone
   // watching an ISP data cap. Same query as the Per day card (fetched once).
   const week = useQuery<UsageSeries>("usage.get", { scope: "network", range: "week", cadence: "daily" }, { poll: true });
@@ -53,12 +60,12 @@ export function InternetUsage() {
         className="gap-[15px]"
         tools={
           // A dropdown, not a Segmented toggle, like Overview's Data usage range (design-system.md).
-          <Select items={RANGES} value={range} onValueChange={(v) => v && setRange(v)}>
+          <Select items={ranges} value={active} onValueChange={(v) => v && setRange(v)}>
             <SelectTrigger size="tool" aria-label="Range">
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
-              {RANGES.map((r) => (
+              {ranges.map((r) => (
                 <SelectItem key={r.value} value={r.value}>
                   {r.label}
                 </SelectItem>
@@ -67,16 +74,17 @@ export function InternetUsage() {
           </Select>
         }
       >
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <PerHour range={range} network={network.data} />
-          <PerDay network={network.data} />
+        <div className={cn("grid gap-4", active !== "quarter" && "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
+          {/* Per hour has no meaning over 90 days: the daily card takes the row. */}
+          {active !== "quarter" && <PerHour range={active} network={network.data} />}
+          <PerDay network={network.data} range={active === "quarter" ? "quarter" : "week"} />
         </div>
       </Section>
       {/* By device and By profile are sections of their own, side by side, following the range above. */}
       {!bridged && (
         <div className="grid gap-x-7 gap-y-14 lg:grid-cols-2">
-          <ByDevice range={range} />
-          <ByProfile range={range} />
+          <ByDevice range={active} />
+          <ByProfile range={active} />
         </div>
       )}
     </>
@@ -176,8 +184,8 @@ export function Stat({ label, bytes, prefix }: { label: string; bytes: number | 
   );
 }
 
-function PerDay({ network }: { network: Network | undefined }) {
-  const usage = useQuery<UsageSeries>("usage.get", { scope: "network", range: "week", cadence: "daily" }, { poll: true });
+function PerDay({ network, range }: { network: Network | undefined; range: "week" | "quarter" }) {
+  const usage = useQuery<UsageSeries>("usage.get", { scope: "network", range, cadence: "daily" }, { poll: true });
   const clock = networkClock(network?.timezone);
   const s = usage.data;
   const points = s?.points ?? [];
@@ -190,7 +198,7 @@ function PerDay({ network }: { network: Network | undefined }) {
       {/* Subtext under the title, never beside it. */}
       <div>
         <div className="font-medium text-sm">Per day</div>
-        <div className={cn("text-muted-foreground text-xs transition-opacity", usage.fading && "opacity-40")}>7 days, {formatBytes(avg)} a day</div>
+        <div className={cn("text-muted-foreground text-xs transition-opacity", usage.fading && "opacity-40")}>{WINDOW[range]}, {formatBytes(avg)} a day</div>
       </div>
       <div className={cn("transition-opacity", usage.fading && "opacity-40")}>
         <Legend down={has ? (s?.total.down ?? null) : null} up={has ? (s?.total.up ?? null) : null} />
@@ -203,14 +211,14 @@ function PerDay({ network }: { network: Network | undefined }) {
             { id: "down", label: "Download", color: seriesColors.download, values: points.map((p) => p.down) },
             { id: "up", label: "Upload", color: seriesColors.upload, values: points.map((p) => p.up) },
           ]}
-          labels={points.map((p) => clock.weekday(p.at))}
+          labels={points.map((p) => (range === "quarter" ? clock.day(p.at) : clock.weekday(p.at)))}
           tooltipLabels={points.map((p) => clock.longDate(p.at))}
           format={formatBytes}
           highlight={points.length ? points.length - 1 : undefined}
           loading={usage.loading && (!s || usage.fading)}
           heightClassName="h-36"
           hideYLabels
-          ariaLabel="Data used per day, last 7 days, download and upload stacked"
+          ariaLabel={`Data used per day, last ${WINDOW[range]}, download and upload stacked`}
         />
       )}
       <div className="h-px bg-border" />

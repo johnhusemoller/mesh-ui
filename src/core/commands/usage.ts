@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 import { dayStart, hourStart, tzOffset } from "../demo/backend";
-import type { UsageQuery } from "../backend";
+import type { BreakdownQuery, UsageQuery } from "../backend";
 import { BackendError, CommandError } from "../errors";
 import { type CsvColumn, toCsv } from "../format";
 import type * as M from "../model";
@@ -27,18 +27,41 @@ export const USAGE_MAX_DAYS = 7;
  */
 export const USAGE_MONTH_MAX_DAYS = 31;
 
+/**
+ * The longest quarter window: 90 days, the usage history eero keeps for an
+ * account with eero Plus (`features.historical_data_usage`). Real capture
+ * 2026-12-23: daily data reached back about 91 days, older days read zero.
+ */
+export const USAGE_QUARTER_DAYS = 90;
+/**
+ * eero answers 400 (`error.form.errors`) when one usage request spans more
+ * than about 35 days (35 days worked, 40 did not; the breakdown endpoint
+ * the same), but any older window of that size works. Core therefore asks in
+ * chunks of this many days and stitches the answers.
+ */
+export const USAGE_CHUNK_DAYS = 30;
+
 export type UsageWindow = { from: number; to: number; cadence: M.UsageCadence };
 
 /**
  * The window a range covers, in the network time zone: day is the last 24
  * hours (whole local hours, the current one partial), week the last 7 local
  * days (today partial), month this calendar month from the 1st (today
- * partial), like the eero app's Month view. `from` is clamped to
- * `USAGE_MAX_DAYS` (month: `USAGE_MONTH_MAX_DAYS`) before `now`.
+ * partial), like the eero app's Month view, quarter the last 90 local days
+ * (today partial; needs eero Plus, checked by the command). `from` is clamped
+ * to `USAGE_MAX_DAYS` (month: `USAGE_MONTH_MAX_DAYS`, quarter:
+ * `USAGE_QUARTER_DAYS`) before `now`.
  */
 export function usageWindow(range: M.UsageRange, cadence: M.UsageCadence | undefined, now: number, tz: string): UsageWindow {
-  const aligned = range === "day" ? hourStart(now, tz) - 23 * HOUR : range === "week" ? dayStart(now - 6 * DAY, tz) : monthStart(now, tz);
-  const max = range === "month" ? USAGE_MONTH_MAX_DAYS : USAGE_MAX_DAYS;
+  const aligned =
+    range === "day"
+      ? hourStart(now, tz) - 23 * HOUR
+      : range === "week"
+        ? dayStart(now - 6 * DAY, tz)
+        : range === "quarter"
+          ? dayStart(now - (USAGE_QUARTER_DAYS - 1) * DAY, tz)
+          : monthStart(now, tz);
+  const max = range === "month" ? USAGE_MONTH_MAX_DAYS : range === "quarter" ? USAGE_QUARTER_DAYS : USAGE_MAX_DAYS;
   return { from: Math.max(aligned, now - max * DAY), to: now, cadence: cadence ?? (range === "day" ? "hourly" : "daily") };
 }
 
@@ -79,9 +102,42 @@ export function finishSeries(s: M.UsageSeries, w: UsageWindow, tz: string): M.Us
  * midnight. If that query fails the series is left without today, and
  * finishSeries reports today so far as unknown (null).
  */
-async function fetchSeries(ctx: CommandContext, q: UsageQuery): Promise<M.UsageSeries> {
+function fetchSeries(ctx: CommandContext, q: UsageQuery): Promise<M.UsageSeries> {
+  const parts = chunkWindows(Date.parse(q.from), Date.parse(q.to), q.timezone);
+  // Not async: a window that fits returns the backend's promise as it was, adding no ticks to a page's reads.
+  if (parts.length <= 1) return fetchChunk(ctx, q);
+  return fetchPieces(ctx, q, parts);
+}
+
+async function fetchPieces(ctx: CommandContext, q: UsageQuery, parts: { from: number; to: number }[]): Promise<M.UsageSeries> {
+  const out: M.UsageSeries[] = [];
+  for (const [i, c] of parts.entries()) out.push(await fetchChunk(ctx, { ...q, from: new Date(c.from).toISOString(), to: new Date(c.to).toISOString() }, i === parts.length - 1));
+  const seen = new Set<string>();
+  const points = out.flatMap((s) => s.points).filter((p) => !seen.has(p.at) && !!seen.add(p.at));
+  const first = out[0] as M.UsageSeries;
+  return { ...first, points, total: points.reduce((t, p) => ({ down: t.down + p.down, up: t.up + p.up }), { down: 0, up: 0 }) };
+}
+
+/**
+ * Splits [from, to] into pieces eero will answer, each starting at a local
+ * midnight and at most `USAGE_CHUNK_DAYS` long, so no daily bucket falls in
+ * two pieces. A window that fits stays one piece.
+ */
+export function chunkWindows(from: number, to: number, tz: string): { from: number; to: number }[] {
+  if (to - from <= USAGE_MONTH_MAX_DAYS * DAY) return [{ from, to }];
+  const out: { from: number; to: number }[] = [];
+  for (let at = from; at < to; ) {
+    const end = Math.min(to, dayStart(at + USAGE_CHUNK_DAYS * DAY + DAY / 2, tz));
+    out.push({ from: at, to: end });
+    at = end;
+  }
+  return out;
+}
+
+/** `last`: this piece reaches `now`, so only it can be missing today's bucket. */
+async function fetchChunk(ctx: CommandContext, q: UsageQuery, last = true): Promise<M.UsageSeries> {
   const s = await ctx.backend.usage.series(ctx.net, q);
-  if (q.cadence !== "daily") return s;
+  if (q.cadence !== "daily" || !last) return s;
   const to = Date.parse(q.to);
   const today = dayStart(to, q.timezone);
   if (today < Date.parse(q.from) || s.points.some((p) => Date.parse(p.at) >= today)) return s;
@@ -107,9 +163,18 @@ async function networkZone(ctx: CommandContext): Promise<string> {
 }
 
 const range = z
-  .enum(["day", "week", "month"])
+  .enum(["day", "week", "month", "quarter"])
   .default("day")
-  .describe("day: the last 24 hours. week: the last 7 days. month: this calendar month from the 1st (network time), per day.");
+  .describe(
+    "day: the last 24 hours. week: the last 7 days. month: this calendar month from the 1st (network time), per day. quarter: the last 90 days, per day; needs eero Plus (`network.features` historicalUsage), else bad_params.",
+  );
+
+/** quarter is an eero Plus feature: refuse it, with the reason, when the network's plan has no usage history. */
+async function requireHistory(ctx: CommandContext, range: M.UsageRange): Promise<void> {
+  if (range !== "quarter") return;
+  const features = await ctx.backend.network.features(ctx.net);
+  if (!features.historicalUsage) throw new CommandError("bad_params", "Usage for the last 90 days needs eero Plus. Without it, usage covers this calendar month.");
+}
 
 const usageGet = defineCommand({
   id: "usage.get",
@@ -130,6 +195,9 @@ const usageGet = defineCommand({
   async run(ctx, p): Promise<M.UsageSeries | M.UsageSeries[]> {
     if ((p.scope === "network" || p.scope === "guest") && p.id) throw new CommandError("bad_params", `The ${p.scope} scope takes no id.`);
     if (p.scope === "device" && !p.id) throw new CommandError("bad_params", "The device scope needs an id.");
+    if (p.range === "quarter" && p.cadence === "hourly") throw new CommandError("bad_params", "The last 90 days is per day: hourly is only for day and week.");
+    // Only a quarter read waits: every other range keeps its timing, so identical reads on a page still share one request.
+    if (p.range === "quarter") await requireHistory(ctx, p.range);
     const tz = await networkZone(ctx);
     const w = usageWindow(p.range, p.cadence, ctx.now(), tz);
     const query = (scope: M.UsageScope, id: M.Id | null) =>
@@ -245,6 +313,33 @@ export function foldUnassigned(rows: M.UsageBreakdownRow[], profileIds: Readonly
   return [...known, { id: null, name: "Unassigned", down, up, share: 0 }];
 }
 
+/**
+ * `backend.usage.breakdown`, in pieces eero answers when the window is long
+ * (see `USAGE_CHUNK_DAYS`): rows with the same id and name are added up and
+ * so are the totals.
+ */
+function fetchBreakdown(ctx: CommandContext, q: BreakdownQuery, tz: string): Promise<M.UsageBreakdown> {
+  const parts = chunkWindows(Date.parse(q.from), Date.parse(q.to), tz);
+  if (parts.length <= 1) return ctx.backend.usage.breakdown(ctx.net, q);
+  return breakdownPieces(ctx, q, parts);
+}
+
+async function breakdownPieces(ctx: CommandContext, q: BreakdownQuery, parts: { from: number; to: number }[]): Promise<M.UsageBreakdown> {
+  const rows = new Map<string, M.UsageBreakdownRow>();
+  const total = { down: 0, up: 0 };
+  for (const c of parts) {
+    const piece = await ctx.backend.usage.breakdown(ctx.net, { ...q, from: new Date(c.from).toISOString(), to: new Date(c.to).toISOString() });
+    total.down += piece.total.down;
+    total.up += piece.total.up;
+    for (const r of piece.rows) {
+      const key = `${r.id ?? ""}|${r.name}`;
+      const have = rows.get(key);
+      rows.set(key, have ? { ...have, down: have.down + r.down, up: have.up + r.up } : { ...r });
+    }
+  }
+  return { range: q.range, by: q.by, rows: [...rows.values()], total };
+}
+
 const usageBreakdown = defineCommand({
   id: "usage.breakdown",
   label: "Usage breakdown",
@@ -263,9 +358,11 @@ const usageBreakdown = defineCommand({
   poll: POLL.usage,
   async run(ctx, p): Promise<M.UsageBreakdown | string> {
     if (p.profile && p.by !== "device") throw new CommandError("bad_params", "profile only works with by device.");
+    // Only a quarter read waits: every other range keeps its timing, so identical reads on a page still share one request.
+    if (p.range === "quarter") await requireHistory(ctx, p.range);
     const tz = await networkZone(ctx);
     const w = usageWindow(p.range, "daily", ctx.now(), tz);
-    const raw = await ctx.backend.usage.breakdown(ctx.net, { by: p.by, range: p.range, from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString() });
+    const raw = await fetchBreakdown(ctx, { by: p.by, range: p.range, from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString() }, tz);
     let rows = raw.rows;
     if (p.by === "profile") {
       const profiles = await ctx.backend.profile.list(ctx.net);

@@ -75,6 +75,8 @@ export type NetworkData = {
   network: NetworkFixture;
   health: { internet: M.NetworkHealth["internet"]; mesh: M.NetworkHealth["mesh"]; messages: string[] };
   permissions: M.Permissions;
+  /** What the subscription unlocks: Maple Street has eero Plus (90 days of usage), Lake Cabin does not. */
+  features: M.NetworkFeatures;
   internet: Omit<M.Internet, "planMbps" | "lastSpeedTest" | "verdict">;
   eeros: EeroFixture[];
   devices: M.Device[];
@@ -734,6 +736,7 @@ export function createFixtures(nowMs: number, seed = 42): DemoFixtures {
     },
     health: { internet: { status: "online", ispUp: true }, mesh: { status: "online" }, messages: [] },
     permissions: OWNER,
+    features: { plan: "eero+", historicalUsage: true },
     internet: {
       status: "online",
       isp: { name: "Ziply Fiber", org: "Northwest Fiber, LLC", asn: "AS64500", city: "Kirkland", region: "WA", country: "US" },
@@ -955,6 +958,7 @@ export function createFixtures(nowMs: number, seed = 42): DemoFixtures {
     },
     health: { internet: { status: "offline", ispUp: null }, mesh: { status: "offline" }, messages: ["Lake Cabin is offline. Check power and the modem at the cabin."] },
     permissions: OWNER,
+    features: { plan: null, historicalUsage: false },
     internet: {
       status: "offline",
       isp: { name: "Cedar Valley Wireless", org: "Cedar Valley Wireless Co.", asn: "AS64501", city: "Lake Wren", region: "WA", country: "US" },
@@ -1065,6 +1069,7 @@ export function createFixtures(nowMs: number, seed = 42): DemoFixtures {
     },
     health: { internet: { status: "online", ispUp: true }, mesh: { status: "online" }, messages: [] },
     permissions: ADMIN,
+    features: { plan: null, historicalUsage: false },
     internet: {
       status: "online",
       isp: { name: "Harbor Cable", org: "Harbor Cable Communications", asn: "AS64502", city: "Port Alder", region: "WA", country: "US" },

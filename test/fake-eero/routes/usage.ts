@@ -3,7 +3,9 @@
  * the breakdown and the per-eero list. Bytes are generated per device and
  * hour from a hash of its MAC, so every view sums the same device-hours and
  * agrees. Like a free eero account, nothing older than 7 days (or later than
- * now) comes back, and a daily chart has no bucket for the day in progress
+ * now) comes back; a network with `plus` keeps 90 days (real capture
+ * 2026-12-23: about 91). One request may span at most 35 days, else 400
+ * `error.form.errors`, as on the real API, and a daily chart has no bucket for the day in progress
  * (seen on a real network, issue #236). Shapes: docs/eero-api/data-model.md (Charts). The
  * breakdown follows a real capture (2026-11-13, key paths and types only):
  * `{start, end, upload, download, eeros, devices, unprofiled, profiles}`,
@@ -18,7 +20,10 @@ import type { FakeNetwork } from "../state";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const HISTORY_MS = 7 * DAY;
+/** How much history a network keeps: 7 days free, 90 with eero Plus. */
+const history = (net: FakeNetwork) => (net.plus ? 90 : 7) * DAY;
+/** The longest span one usage request may cover (35 days worked on the real API, 40 did not). */
+const MAX_SPAN_MS = 35 * DAY;
 
 /** Relative traffic per UTC hour; evenings are busiest. */
 const HOURLY = [3, 2, 1, 1, 1, 1, 2, 3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 9, 10, 10, 9, 7, 5];
@@ -53,15 +58,16 @@ function window(ctx: RouteContext, needCadence: boolean): Window & { step: numbe
   const end = Date.parse(req.query.get("end") ?? "");
   const cadence = req.query.get("cadence");
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw new FakeAnswer(fail(400, "error.params.invalid"));
+  if (end - start > MAX_SPAN_MS) throw new FakeAnswer(fail(400, "error.form.errors"));
   if (needCadence && cadence !== "hourly" && cadence !== "daily") throw new FakeAnswer(fail(400, "error.params.invalid"));
   const now = state.now();
   return { start, end: Math.min(end, now), step: cadence === "daily" ? DAY : HOUR };
 }
 
 /** Bytes the devices moved in [from, to), whole UTC hours, inside the kept history. */
-function sum(devices: RawDevice[], from: number, to: number, now: number): { down: number; up: number } {
+function sum(devices: RawDevice[], from: number, to: number, now: number, keep: number): { down: number; up: number } {
   const out = { down: 0, up: 0 };
-  const floor = now - HISTORY_MS;
+  const floor = now - keep;
   for (let h = Math.floor(from / HOUR) * HOUR; h < to; h += HOUR) {
     if (h < floor || h > now) continue;
     for (const d of devices) {
@@ -80,10 +86,10 @@ function chart(ctx: RouteContext, net: FakeNetwork, devices: RawDevice[]) {
   const down: { time: string; value: number }[] = [];
   const up: { time: string; value: number }[] = [];
   for (let b = w.start; b < w.end; b += w.step) {
-    if (b + w.step <= now - HISTORY_MS) continue;
+    if (b + w.step <= now - history(net)) continue;
     // Like eero, a daily chart has no bucket for the day in progress.
     if (w.step === DAY && b + DAY > now) break;
-    const s = sum(devices, b, Math.min(b + w.step, w.end), now);
+    const s = sum(devices, b, Math.min(b + w.step, w.end), now, history(net));
     const time = new Date(b).toISOString();
     down.push({ time, value: s.down });
     up.push({ time, value: s.up });
@@ -150,7 +156,7 @@ export const routes: Route[] = [
       const w = window(ctx, false);
       const now = ctx.state.now();
       const people = net.profiles.filter((p) => p.default !== true);
-      const used = net.devices.map((d) => ({ d, s: sum([d], w.start, w.end, now) })).filter(({ s }) => s.down + s.up > 0);
+      const used = net.devices.map((d) => ({ d, s: sum([d], w.start, w.end, now, history(net)) })).filter(({ s }) => s.down + s.up > 0);
       const row = ({ d, s }: (typeof used)[number]) => ({ url: d.url, mac: d.mac, nickname: d.nickname, display_name: d.display_name, hostname: d.hostname, device_type: d.device_type, download: s.down, upload: s.up });
       const devices = used.map(row);
       const unprofiled = used.filter(({ d }) => !people.some((p) => p.url === d.profile?.url)).map(row);
@@ -161,10 +167,11 @@ export const routes: Route[] = [
           w.start,
           w.end,
           now,
+          history(net),
         );
         return { profile_id: Number(lastSegment(p.url)), profile_name: p.name, upload: s.up, download: s.down };
       });
-      const all = sum(net.devices, w.start, w.end, now);
+      const all = sum(net.devices, w.start, w.end, now, history(net));
       return ok({ start: new Date(w.start).toISOString(), end: new Date(w.end).toISOString(), upload: all.up, download: all.down, devices, unprofiled, profiles });
     },
   },
@@ -181,6 +188,7 @@ export const routes: Route[] = [
           w.start,
           w.end,
           now,
+          history(net),
         );
         return { url: e.url, location: e.location, download: s.down, upload: s.up };
       });

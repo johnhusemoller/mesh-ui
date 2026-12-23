@@ -120,6 +120,19 @@ export type RawNetwork = {
   profiles?: { count?: number; url?: string };
 };
 
+/**
+ * `GET /2.2/entitlements/networks/{id}/features`. Real capture (2026-12-23, key
+ * paths, types and booleans only): `entitlements[]` of `{display_name, state
+ * ("Trialing"), source, product: {type: "Premium", ...}}` and `features`, an
+ * object keyed by feature name, each `{actions, config, capability:
+ * {capable: boolean, requirements: {...}}}`. `historical_data_usage` is
+ * `capable: true` on a network with eero Plus.
+ */
+export type RawFeatures = {
+  entitlements?: { display_name?: string; state?: string }[] | null;
+  features?: Record<string, { capability?: { capable?: boolean } } | undefined> | null;
+};
+
 export type RawPermissions = {
   role?: string;
   permissions?: Record<string, { create?: boolean; read?: boolean; update?: boolean; delete?: boolean }> & { per_eero?: unknown[] };
